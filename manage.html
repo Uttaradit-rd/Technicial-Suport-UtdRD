@@ -427,14 +427,15 @@
       if (!ticketId) { showAlert("err", "กรุณาระบุรหัสใบแจ้งซ่อม"); return; }
 
       const res = await api({
-        action: "completeRepair",
-        ticketId,
-        pin: document.getElementById("techPin").value.trim(),
-        techName: document.getElementById("techName").value.trim(),
-        completedAt: document.getElementById("techCompletedAt").value.trim(),
-        repairMethod: document.getElementById("techMethod").value.trim(),
-        repairResult: document.getElementById("techResult").value.trim()
-      });
+  action: "completeRepair",
+  ticketId,
+  techLineUserId: currentUserId,
+  pin: document.getElementById("techPin").value.trim(),
+  techName: document.getElementById("techName").value.trim(),
+  completedAt: document.getElementById("techCompletedAt").value.trim(),
+  repairMethod: document.getElementById("techMethod").value.trim(),
+  repairResult: document.getElementById("techResult").value.trim()
+});
       showAlert(res.ok ? "ok" : "err", res.message);
       if (res.ok) loadTechTicket();
     }
