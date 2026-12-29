@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ติดตาม ทบทวน และบันทึกผลซ่อม — สท.อุตรดิตถ์</title>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #0f766e;
+      --accent: #0284c7;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --danger: #dc2626;
+      --warn: #d97706;
+      --ok: #16a34a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Sarabun", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .container { max-width: 700px; margin: 0 auto; }
+    .header {
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      color: #fff;
+      padding: 18px 20px;
+      border-radius: 14px;
+      margin-bottom: 14px;
+    }
+    .header h1 { margin: 0; font-size: 1.2rem; }
+    .header p { margin: 4px 0 0; font-size: 0.9rem; opacity: 0.92; }
+
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      padding: 10px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    }
+    .ticket-item { border-left: 5px solid var(--accent); }
+    .ticket-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #fff;
+      background: var(--muted);
+    }
+    .badge.pending { background: var(--warn); }
+    .badge.doing { background: var(--accent); }
+    .badge.done { background: var(--ok); }
+    .badge.cancel { background: var(--danger); }
+
+    .meta { font-size: 0.9rem; line-height: 1.5; margin-bottom: 10px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-weight: 600; margin-bottom: 5px; font-size: 0.92rem; }
+    input, textarea, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-family: inherit;
+      font-size: 0.95rem;
+    }
+    textarea { min-height: 85px; }
+
+    .btn {
+      border: none;
+      border-radius: 9px;
+      padding: 9px 14px;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-light { background: #e2e8f0; color: var(--text); }
+
+    .alert {
+      padding: 11px 14px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      display: none;
+      font-size: 0.92rem;
+    }
+    .alert-ok { background: #dcfce7; color: #166534; }
+    .alert-err { background: #fee2e2; color: #991b1b; }
+    .hidden { display: none; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal {
+      background: #fff;
+      width: 100%;
+      max-width: 520px;
+      border-radius: 14px;
+      padding: 20px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>ทบทวน / ยกเลิก / บันทึกผลซ่อม</h1>
+      <p id="userIdentity">ระบบแจ้งซ่อมออนไลน์ สท.อุตรดิตถ์</p>
+    </div>
+
+    <div id="alertBox" class="alert"></div>
+
+    <div class="tabs">
+      <button id="tabHistory" class="tab-btn active" onclick="switchMode('history')">รายการของฉัน (ทบทวน/ยกเลิก)</button>
+      <button id="tabTech" class="tab-btn" onclick="switchMode('tech')">เจ้าหน้าที่เทคนิค (บันทึกผล)</button>
+    </div>
+
+    <!-- ==================== ฝั่งผู้แจ้งซ่อม ==================== -->
+    <section id="historySection">
+      <div class="card">
+        <button class="btn btn-light" onclick="loadMyTickets()">รีเฟรชรายการ</button>
+      </div>
+      <div id="ticketList">กำลังโหลดข้อมูล...</div>
+    </section>
+
+    <!-- ==================== ฝั่งเจ้าหน้าที่เทคนิค ==================== -->
+    <section id="techSection" class="hidden">
+      <div class="card">
+        <div class="form-group">
+          <label>รหัสใบแจ้งซ่อม (Ticket ID)</label>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="techTicketId" placeholder="เช่น IT-6912-001" />
+            <button class="btn btn-light" type="button" onclick="loadTechTicket()">ค้นหา</button>
+          </div>
+        </div>
+        <div id="techTicketSummary" class="meta" style="background:#f8fafc;padding:12px;border-radius:10px;display:none;"></div>
+
+        <form onsubmit="submitRepairResult(event)">
+          <div class="form-group">
+            <label>รหัสยืนยันเจ้าหน้าที่เทคนิค (PIN)</label>
+            <input type="password" id="techPin" required placeholder="กรอก PIN ของทีมช่าง" />
+          </div>
+          <div class="form-group">
+            <label>ชื่อเจ้าหน้าที่เทคนิค (ผู้ดำเนินการ)</label>
+            <input type="text" id="techName" required placeholder="เช่น นายสมชาย ช่างไอที" />
+          </div>
+          <div class="form-group">
+            <label>วันที่และเวลาที่ซ่อมเสร็จ</label>
+            <input type="text" id="techCompletedAt" placeholder="ปล่อยว่างเพื่อใช้เวลาปัจจุบันอัตโนมัติ" />
+          </div>
+          <div class="form-group">
+            <label>วิธีการซ่อม</label>
+            <textarea id="techMethod" required placeholder="เช่น เปลี่ยนสาย LAN, ลงไดรเวอร์ Printer ใหม่, ล้างแคช"></textarea>
+          </div>
+          <div class="form-group">
+            <label>ผลการซ่อม</label>
+            <input type="text" id="techResult" required placeholder="เช่น ใช้งานได้ปกติ / รออะไหล่" />
+          </div>
+          <button class="btn btn-primary" style="width:100%;" type="submit">บันทึกเพิ่มเติม (อัปเดตใบแจ้งซ่อม)</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modal แก้ไข/ทบทวน -->
+  <div id="editModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>ทบทวน / แก้ไขใบแจ้งซ่อม <span id="editTicketCode"></span></h3>
+      <form onsubmit="submitEditTicket(event)">
+        <div class="form-group">
+          <label>ประเภทปัญหา (คั่นด้วยจุลภาคหรือเลือกใหม่)</label>
+          <input type="text" id="editProblems" required />
+        </div>
+        <div class="form-group">
+          <label>ระบุเพิ่มเติม (ถ้ามี)</label>
+          <input type="text" id="editOther" />
+        </div>
+        <div class="form-group">
+          <label>รายละเอียด / อาการเบื้องต้น</label>
+          <textarea id="editDesc" required></textarea>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" type="submit">บันทึกการแก้ไข</button>
+          <button class="btn btn-light" type="button" onclick="closeModal('editModal')">ปิด</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal ยกเลิก -->
+  <div id="cancelModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>ยกเลิกใบแจ้งซ่อม <span id="cancelTicketCode"></span></h3>
+      <form onsubmit="submitCancelTicket(event)">
+        <div class="form-group">
+          <label>เหตุผลการยกเลิกการแจ้งซ่อม</label>
+          <textarea id="cancelReason" required placeholder="เช่น แก้ไขอาการได้เองแล้ว / แจ้งซ้ำ"></textarea>
+        </div>
+        <div class="actions">
+          <button class="btn btn-danger" type="submit">ยืนยันการยกเลิก</button>
+          <button class="btn btn-light" type="button" onclick="closeModal('cancelModal')">ปิด</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const LIFF_ID = "YOUR_LIFF_ID";
+    const GAS_WEB_APP_URL = "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL";
+
+    let currentUserId = "";
+    let activeTicketId = "";
+    let myTicketsCache = [];
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      const params = new URLSearchParams(window.location.search);
+      const mode = params.get("mode");
+      const ticketParam = params.get("ticket");
+
+      if (ticketParam) {
+        document.getElementById("techTicketId").value = ticketParam;
+      }
+      if (mode === "tech" || ticketParam) {
+        switchMode("tech");
+        if (ticketParam) loadTechTicket();
+      }
+
+      await initIdentity();
+      if (currentUserId) loadMyTickets();
+    });
+
+    function switchMode(mode) {
+      const isTech = mode === "tech";
+      document.getElementById("tabHistory").classList.toggle("active", !isTech);
+      document.getElementById("tabTech").classList.toggle("active", isTech);
+      document.getElementById("historySection").classList.toggle("hidden", isTech);
+      document.getElementById("techSection").classList.toggle("hidden", !isTech);
+    }
+
+    function showAlert(type, msg) {
+      const el = document.getElementById("alertBox");
+      el.className = `alert alert-${type}`;
+      el.textContent = msg;
+      el.style.display = "block";
+    }
+
+    async function initIdentity() {
+      try {
+        if (!LIFF_ID || LIFF_ID === "YOUR_LIFF_ID") {
+          currentUserId = "DEV_USER_001";
+          document.getElementById("userIdentity").textContent = "โหมดทดสอบ — LINE ID: DEV_USER_001";
+          return;
+        }
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) { liff.login(); return; }
+        const profile = await liff.getProfile();
+        currentUserId = profile.userId;
+        document.getElementById("userIdentity").textContent = `ผู้ใช้งาน: ${profile.displayName}`;
+      } catch (e) {
+        showAlert("err", "เชื่อมต่อ LIFF ไม่สำเร็จ: " + e.message);
+      }
+    }
+
+    async function api(payload) {
+      const res = await fetch(GAS_WEB_APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
+    function badgeClass(status) {
+      if (status === "รอดำเนินการ") return "pending";
+      if (status === "กำลังดำเนินการ") return "doing";
+      if (status === "เสร็จสิ้น") return "done";
+      if (status === "ยกเลิก") return "cancel";
+      return "";
+    }
+
+    async function loadMyTickets() {
+      const box = document.getElementById("ticketList");
+      box.innerHTML = "<div class='card'>กำลังโหลดรายการ...</div>";
+      try {
+        const res = await api({ action: "getMyTickets", lineUserId: currentUserId });
+        if (!res.ok) { box.innerHTML = `<div class='card'>${res.message}</div>`; return; }
+        myTicketsCache = res.tickets || [];
+        if (!myTicketsCache.length) {
+          box.innerHTML = "<div class='card'>ยังไม่มีประวัติการแจ้งซ่อม</div>";
+          return;
+        }
+        box.innerHTML = myTicketsCache.map(t => `
+          <div class="card ticket-item">
+            <div class="ticket-head">
+              <strong>${t.ticketId}</strong>
+              <span class="badge ${badgeClass(t.status)}">${t.status}</span>
+            </div>
+            <div class="meta">
+              <div><strong>วันที่แจ้ง:</strong> ${t.createdAt}</div>
+              <div><strong>ประเภท:</strong> ${t.problemTypes}</div>
+              ${t.otherDetail ? `<div><strong>ระบุเพิ่มเติม:</strong> ${t.otherDetail}</div>` : ""}
+              <div><strong>อาการ:</strong> ${t.description}</div>
+              ${t.cancelReason ? `<div style="color:var(--danger);"><strong>เหตุผลที่ยกเลิก:</strong> ${t.cancelReason}</div>` : ""}
+              ${t.repairMethod ? `<div><strong>วิธีซ่อม:</strong> ${t.repairMethod} (${t.completedAt || ""})</div>` : ""}
+              ${t.repairResult ? `<div><strong>ผลซ่อม:</strong> ${t.repairResult}</div>` : ""}
+            </div>
+            ${t.status === "รอดำเนินการ" ? `
+              <div class="actions">
+                <button class="btn btn-primary" onclick="openEditModal('${t.ticketId}')">ทบทวน / แก้ไข</button>
+                <button class="btn btn-danger" onclick="openCancelModal('${t.ticketId}')">ยกเลิกการแจ้งซ่อม</button>
+              </div>
+            ` : ""}
+          </div>
+        `).join("");
+      } catch (e) {
+        box.innerHTML = `<div class='card'>โหลดข้อมูลไม่สำเร็จ: ${e.message}</div>`;
+      }
+    }
+
+    function openEditModal(ticketId) {
+      const t = myTicketsCache.find(x => x.ticketId === ticketId);
+      if (!t) return;
+      activeTicketId = ticketId;
+      document.getElementById("editTicketCode").textContent = ticketId;
+      document.getElementById("editProblems").value = t.problemTypes || "";
+      document.getElementById("editOther").value = t.otherDetail || "";
+      document.getElementById("editDesc").value = t.description || "";
+      document.getElementById("editModal").style.display = "flex";
+    }
+
+    function openCancelModal(ticketId) {
+      activeTicketId = ticketId;
+      document.getElementById("cancelTicketCode").textContent = ticketId;
+      document.getElementById("cancelReason").value = "";
+      document.getElementById("cancelModal").style.display = "flex";
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).style.display = "none";
+    }
+
+    async function submitEditTicket(e) {
+      e.preventDefault();
+      const res = await api({
+        action: "updateTicket",
+        lineUserId: currentUserId,
+        ticketId: activeTicketId,
+        problemTypes: document.getElementById("editProblems").value.trim(),
+        otherDetail: document.getElementById("editOther").value.trim(),
+        description: document.getElementById("editDesc").value.trim()
+      });
+      closeModal("editModal");
+      showAlert(res.ok ? "ok" : "err", res.message);
+      if (res.ok) loadMyTickets();
+    }
+
+    async function submitCancelTicket(e) {
+      e.preventDefault();
+      const res = await api({
+        action: "cancelTicket",
+        lineUserId: currentUserId,
+        ticketId: activeTicketId,
+        cancelReason: document.getElementById("cancelReason").value.trim()
+      });
+      closeModal("cancelModal");
+      showAlert(res.ok ? "ok" : "err", res.message);
+      if (res.ok) loadMyTickets();
+    }
+
+    async function loadTechTicket() {
+      const ticketId = document.getElementById("techTicketId").value.trim();
+      if (!ticketId) return;
+      const res = await api({ action: "getTicketDetail", ticketId });
+      const sum = document.getElementById("techTicketSummary");
+      if (!res.ok) {
+        sum.style.display = "block";
+        sum.textContent = res.message;
+        return;
+      }
+      const t = res.ticket;
+      sum.style.display = "block";
+      sum.innerHTML = `
+        <strong>ผู้แจ้ง:</strong> ${t.fullName} (${t.department}) | โทร: ${t.phone}<br/>
+        <strong>สถานะปัจจุบัน:</strong> ${t.status}<br/>
+        <strong>ประเภท:</strong> ${t.problemTypes}<br/>
+        <strong>อาการ:</strong> ${t.description}
+      `;
+      if (t.techName) document.getElementById("techName").value = t.techName;
+      if (t.repairMethod) document.getElementById("techMethod").value = t.repairMethod;
+      if (t.repairResult) document.getElementById("techResult").value = t.repairResult;
+    }
+
+    async function submitRepairResult(e) {
+      e.preventDefault();
+      const ticketId = document.getElementById("techTicketId").value.trim();
+      if (!ticketId) { showAlert("err", "กรุณาระบุรหัสใบแจ้งซ่อม"); return; }
+
+      const res = await api({
+        action: "completeRepair",
+        ticketId,
+        pin: document.getElementById("techPin").value.trim(),
+        techName: document.getElementById("techName").value.trim(),
+        completedAt: document.getElementById("techCompletedAt").value.trim(),
+        repairMethod: document.getElementById("techMethod").value.trim(),
+        repairResult: document.getElementById("techResult").value.trim()
+      });
+      showAlert(res.ok ? "ok" : "err", res.message);
+      if (res.ok) loadTechTicket();
+    }
+  </script>
+</body>
+</html>
