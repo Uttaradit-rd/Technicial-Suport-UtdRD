@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบแจ้งซ่อมออนไลน์ สท.อุตรดิตถ์</title>
+
+  <!-- LINE LIFF SDK -->
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <!-- QR Code Generator -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Capture Ticket Card to PNG -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- Thai Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --accent: #0284c7;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --danger: #dc2626;
+      --success: #16a34a;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Sarabun", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .header {
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      color: #fff;
+      padding: 18px 20px;
+      border-radius: 14px;
+      margin-bottom: 14px;
+      box-shadow: 0 6px 18px rgba(15, 118, 110, 0.18);
+    }
+    .header h1 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+    .header p { margin: 4px 0 0; font-size: 0.9rem; opacity: 0.92; }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 11px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      margin-bottom: 14px;
+    }
+
+    .profile-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 0.88rem;
+    }
+    .profile-bar img {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #cbd5e1;
+    }
+    .profile-meta { line-height: 1.35; }
+    .profile-id { color: var(--muted); font-size: 0.78rem; word-break: break-all; }
+
+    .form-group { margin-bottom: 14px; }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 6px;
+      font-size: 0.92rem;
+    }
+    .req { color: var(--danger); }
+
+    input[type="text"],
+    input[type="tel"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+    input[readonly] {
+      background: #f1f5f9;
+      color: #334155;
+    }
+    textarea { min-height: 90px; resize: vertical; }
+
+    .checkbox-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .checkbox-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      border: 1px solid #e2e8f0;
+      border-radius: 9px;
+      font-weight: 400;
+      cursor: pointer;
+    }
+    .checkbox-item input { width: auto; transform: scale(1.15); }
+
+    .preview-img {
+      margin-top: 10px;
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      display: none;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: #e2e8f0; color: var(--text); margin-top: 8px; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .alert {
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      font-size: 0.92rem;
+      display: none;
+    }
+    .alert-warn { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .alert-err { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .alert-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+
+    /* ใบแจ้งซ่อมสำหรับดาวน์โหลด */
+    #ticketSection { display: none; }
+    .ticket-card {
+      background: #fff;
+      border: 2px solid var(--primary);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .ticket-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 1px dashed var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 14px;
+    }
+    .ticket-code {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--primary);
+    }
+    #qrcodeBox {
+      background: #fff;
+      padding: 6px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+    }
+    .ticket-row {
+      margin-bottom: 8px;
+      font-size: 0.92rem;
+    }
+    .ticket-row strong { color: #334155; }
+    .ticket-img {
+      margin-top: 10px;
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 8px;
+      display: none;
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>ระบบแจ้งซ่อมออนไลน์ สท.อุตรดิตถ์</h1>
+      <p>สำนักงานสรรพากรภาค / พื้นที่อุตรดิตถ์ — ผ่าน LINE OA</p>
+    </div>
+
+    <div id="globalAlert" class="alert"></div>
+
+    <div class="tabs">
+      <button id="tabRegister" class="tab-btn" type="button" onclick="switchTab('register')">1. สมัครสมาชิก</button>
+      <button id="tabRepair" class="tab-btn active" type="button" onclick="switchTab('repair')">2. แจ้งซ่อม</button>
+    </div>
+
+    <!-- แถบแสดงตัวตนจาก LINE -->
+    <div class="card">
+      <div class="profile-bar">
+        <img id="lineAvatar" src="https://via.placeholder.com/64?text=LINE" alt="Avatar" />
+        <div class="profile-meta">
+          <div id="lineName">กำลังตรวจสอบบัญชี LINE...</div>
+          <div id="lineUserId" class="profile-id">LINE ID: -</div>
+        </div>
+      </div>
+
+      <!-- ==================== ฟอร์มสมัครสมาชิก ==================== -->
+      <form id="registerForm" class="hidden" onsubmit="submitRegister(event)">
+        <div class="form-group">
+          <label>เลข ลสก. <span class="req">*</span></label>
+          <input type="text" id="regLsk" required placeholder="เช่น 123456" />
+        </div>
+
+        <div class="form-group">
+          <label>ชื่อ – ชื่อสกุล <span class="req">*</span></label>
+          <input type="text" id="regName" required placeholder="ระบุชื่อและนามสกุล" />
+        </div>
+
+        <div class="form-group">
+          <label>ตำแหน่ง <span class="req">*</span></label>
+          <input type="text" id="regPosition" required placeholder="เช่น นักวิชาการสรรพากรชำนาญการ" />
+        </div>
+
+        <div class="form-group">
+          <label>สังกัดหน่วยงาน <span class="req">*</span></label>
+          <select id="regDept" required>
+            <option value="">-- เลือกสังกัดหน่วยงาน --</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>เบอร์โทรติดต่อ <span class="req">*</span></label>
+          <input type="tel" id="regPhone" required placeholder="เช่น 08x-xxx-xxxx" />
+        </div>
+
+        <button type="submit" id="btnSaveMember" class="btn btn-primary">บันทึกข้อมูลสมาชิก</button>
+      </form>
+
+      <!-- ==================== ฟอร์มแจ้งซ่อม ==================== -->
+      <form id="repairForm" onsubmit="submitRepair(event)">
+        <div id="memberNotice" class="alert alert-warn">
+          ยังไม่พบข้อมูลสมาชิกในระบบ กรุณาไปที่แท็บ <strong>“1. สมัครสมาชิก”</strong> ก่อนใช้งาน
+        </div>
+
+        <div class="form-group">
+          <label>ชื่อผู้แจ้ง <span class="req">*</span></label>
+          <input type="text" id="repName" readonly required />
+        </div>
+
+        <div class="form-group">
+          <label>หน่วยงาน/สังกัด <span class="req">*</span></label>
+          <input type="text" id="repDept" readonly required />
+        </div>
+
+        <div class="form-group">
+          <label>เบอร์โทรติดต่อ <span class="req">*</span></label>
+          <input type="text" id="repPhone" readonly required />
+        </div>
+
+        <div class="form-group">
+          <label>ประเภทของการแจ้งปัญหา (เลือกได้มากกว่า 1 ข้อ) <span class="req">*</span></label>
+          <div class="checkbox-grid" id="problemList"></div>
+        </div>
+
+        <div class="form-group" id="otherDetailGroup" style="display:none;">
+          <label>ระบุรายละเอียดเพิ่มเติม (โปรแกรม / ระบบ / อื่นๆ) <span class="req">*</span></label>
+          <input type="text" id="otherDetail" placeholder="ระบุชื่อโปรแกรม ระบบ หรืออาการที่พบ" />
+        </div>
+
+        <div class="form-group">
+          <label>รายละเอียด / อาการเบื้องต้น <span class="req">*</span></label>
+          <textarea id="repDesc" required placeholder="อธิบายอาการเสีย เครื่องที่พบปัญหา หรือจุดที่ตั้ง"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>ภาพประกอบ (เพิ่มไฟล์ได้ 1 ภาพ)</label>
+          <input type="file" id="repImage" accept="image/*" onchange="handleImageChange(event)" />
+          <img id="imgPreview" class="preview-img" alt="ตัวอย่างภาพประกอบ" />
+        </div>
+
+        <button type="submit" id="btnSubmitRepair" class="btn btn-primary">บันทึกแจ้งซ่อม</button>
+      </form>
+    </div>
+
+    <!-- ==================== ใบแจ้งซ่อมพร้อม QR Code ==================== -->
+    <div id="ticketSection" class="card">
+      <div id="ticketCaptureArea" class="ticket-card">
+        <div class="ticket-top">
+          <div>
+            <div style="font-size:0.85rem;color:var(--muted);">ใบแจ้งซ่อมออนไลน์ สท.อุตรดิตถ์</div>
+            <div id="ticketCodeText" class="ticket-code">-</div>
+            <div id="ticketTimeText" style="font-size:0.82rem;color:var(--muted);"></div>
+          </div>
+          <div id="qrcodeBox"></div>
+        </div>
+
+        <div class="ticket-row"><strong>ผู้แจ้ง:</strong> <span id="tName"></span></div>
+        <div class="ticket-row"><strong>หน่วยงาน:</strong> <span id="tDept"></span></div>
+        <div class="ticket-row"><strong>เบอร์โทร:</strong> <span id="tPhone"></span></div>
+        <div class="ticket-row"><strong>ประเภทปัญหา:</strong> <span id="tProblems"></span></div>
+        <div class="ticket-row" id="tOtherRow" style="display:none;"><strong>ระบุเพิ่มเติม:</strong> <span id="tOther"></span></div>
+        <div class="ticket-row"><strong>อาการเบื้องต้น:</strong> <span id="tDesc"></span></div>
+        <img id="tImage" class="ticket-img" alt="ภาพประกอบใบแจ้งซ่อม" />
+      </div>
+
+      <button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="downloadTicketPNG()">
+        ดาวน์โหลดใบแจ้งซ่อม (PNG)
+      </button>
+      <button type="button" class="btn btn-secondary" onclick="resetRepairForm()">
+        แจ้งซ่อมรายการใหม่
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =====================================================
+    // ตั้งค่า (เปลี่ยนเป็นค่าจริงของระบบคุณ)
+    // =====================================================
+    const LIFF_ID = "YOUR_LIFF_ID";
+    const GAS_WEB_APP_URL = "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL";
+
+    const DEPARTMENTS = [
+      "1. ส่วนบริหารงานทั่วไป",
+      "2. ส่วนกรรมวิธีและคืนภาษี",
+      "3. ส่วนวางแผนและประเมินผล",
+      "4. ส่วนกฎหมายและเร่งรัดภาษีอากรค้าง",
+      "5. ส่วนแนะนำและตรวจสอบภาษี (นต.01)",
+      "6. ส่วนแนะนำและตรวจสอบภาษีอากร (นต.02)",
+      "7. ทีมกำกับดูแลพิเศษ (ทีม พ.)",
+      "8. สส.เมืองอุตรดิตถ์",
+      "9. สส.ตรอน",
+      "10. สส.ท่าปลา",
+      "11. สส.น้ำปาด",
+      "12. สส.ฟากท่า",
+      "13. สส.บ้านโคก",
+      "14. สส.พิชัย",
+      "15. สส.ลับแล",
+      "16. สส.ทองแสนขัน"
+    ];
+
+    const PROBLEM_TYPES = [
+      { id: "a", label: "a. คอมพิวเตอร์", needDetail: false },
+      { id: "b", label: "b. ระบบเครือข่ายสื่อสาร", needDetail: false },
+      { id: "c", label: "c. อุปกรณ์ต่อพ่วง เช่น Printer, Scanner", needDetail: false },
+      { id: "d", label: "d. โปรแกรมใช้งานต่างๆ (โปรดระบุ)", needDetail: true },
+      { id: "e", label: "e. ระบบใช้งานไม่ได้ (โปรดระบุ)", needDetail: true },
+      { id: "f", label: "f. ไวรัสคอมพิวเตอร์", needDetail: false },
+      { id: "g", label: "g. เว็บไซต์", needDetail: false },
+      { id: "h", label: "h. อื่นๆ (โปรดระบุ)", needDetail: true }
+    ];
+
+    let currentProfile = { userId: "", displayName: "", pictureUrl: "" };
+    let memberData = null;
+    let compressedImageBase64 = "";
+
+    // =====================================================
+    // เริ่มต้นระบบ
+    // =====================================================
+    window.addEventListener("DOMContentLoaded", async () => {
+      renderDepartments();
+      renderProblems();
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("mode") === "register") {
+        switchTab("register");
+      }
+
+      await initLiff();
+    });
+
+    function renderDepartments() {
+      const sel = document.getElementById("regDept");
+      DEPARTMENTS.forEach((dept) => {
+        const opt = document.createElement("option");
+        opt.value = dept;
+        opt.textContent = dept;
+        sel.appendChild(opt);
+      });
+    }
+
+    function renderProblems() {
+      const box = document.getElementById("problemList");
+      PROBLEM_TYPES.forEach((p) => {
+        const label = document.createElement("label");
+        label.className = "checkbox-item";
+        label.innerHTML = `
+          <input type="checkbox" class="prob-cb" value="${p.label}" data-detail="${p.needDetail}" onchange="toggleOtherDetail()" />
+          <span>${p.label}</span>
+        `;
+        box.appendChild(label);
+      });
+    }
+
+    function toggleOtherDetail() {
+      const checkedDetail = [...document.querySelectorAll(".prob-cb:checked")]
+        .some((el) => el.dataset.detail === "true");
+      const group = document.getElementById("otherDetailGroup");
+      const input = document.getElementById("otherDetail");
+      group.style.display = checkedDetail ? "block" : "none";
+      input.required = checkedDetail;
+    }
+
+    function switchTab(tab) {
+      const isReg = tab === "register";
+      document.getElementById("tabRegister").classList.toggle("active", isReg);
+      document.getElementById("tabRepair").classList.toggle("active", !isReg);
+      document.getElementById("registerForm").classList.toggle("hidden", !isReg);
+      document.getElementById("repairForm").classList.toggle("hidden", isReg);
+    }
+
+    function showAlert(type, msg) {
+      const el = document.getElementById("globalAlert");
+      el.className = `alert alert-${type}`;
+      el.textContent = msg;
+      el.style.display = "block";
+    }
+
+    async function initLiff() {
+      try {
+        if (!LIFF_ID || LIFF_ID === "YOUR_LIFF_ID") {
+          currentProfile = { userId: "DEV_USER_001", displayName: "โหมดทดสอบ (ยังไม่ตั้งค่า LIFF ID)", pictureUrl: "" };
+          updateProfileUI();
+          return;
+        }
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) {
+          liff.login();
+          return;
+        }
+        const profile = await liff.getProfile();
+        currentProfile = profile;
+        updateProfileUI();
+        await fetchMemberData(profile.userId);
+      } catch (err) {
+        showAlert("err", "ไม่สามารถเชื่อมต่อ LINE LIFF ได้: " + err.message);
+      }
+    }
+
+    function updateProfileUI() {
+      document.getElementById("lineName").textContent = currentProfile.displayName || "ผู้ใช้งาน LINE";
+      document.getElementById("lineUserId").textContent = "LINE ID: " + (currentProfile.userId || "-");
+      if (currentProfile.pictureUrl) {
+        document.getElementById("lineAvatar").src = currentProfile.pictureUrl;
+      }
+    }
+
+    async function callApi(payload) {
+      const res = await fetch(GAS_WEB_APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
+    async function fetchMemberData(userId) {
+      try {
+        const data = await callApi({ action: "getMember", lineUserId: userId });
+        if (data && data.found && data.member) {
+          memberData = data.member;
+          // เติมลงฟอร์มสมัครสมาชิก (เผื่อแก้ไข)
+          document.getElementById("regLsk").value = memberData.idLsk || "";
+          document.getElementById("regName").value = memberData.fullName || "";
+          document.getElementById("regPosition").value = memberData.position || "";
+          document.getElementById("regDept").value = memberData.department || "";
+          document.getElementById("regPhone").value = memberData.phone || "";
+
+          // เติมลงฟอร์มแจ้งซ่อม
+          document.getElementById("repName").value = memberData.fullName || "";
+          document.getElementById("repDept").value = memberData.department || "";
+          document.getElementById("repPhone").value = memberData.phone || "";
+          document.getElementById("memberNotice").style.display = "none";
+          document.getElementById("btnSubmitRepair").disabled = false;
+        } else {
+          document.getElementById("memberNotice").style.display = "block";
+          document.getElementById("btnSubmitRepair").disabled = true;
+        }
+      } catch (e) {
+        showAlert("err", "ดึงข้อมูลสมาชิกไม่สำเร็จ: " + e.message);
+      }
+    }
+
+    // =====================================================
+    // สมัครสมาชิก
+    // =====================================================
+    async function submitRegister(e) {
+      e.preventDefault();
+      const btn = document.getElementById("btnSaveMember");
+      btn.disabled = true;
+      btn.textContent = "กำลังบันทึก...";
+
+      const payload = {
+        action: "registerMember",
+        lineUserId: currentProfile.userId,
+        idLsk: document.getElementById("regLsk").value.trim(),
+        fullName: document.getElementById("regName").value.trim(),
+        position: document.getElementById("regPosition").value.trim(),
+        department: document.getElementById("regDept").value,
+        phone: document.getElementById("regPhone").value.trim()
+      };
+
+      try {
+        const res = await callApi(payload);
+        if (res.ok) {
+          memberData = payload;
+          document.getElementById("repName").value = payload.fullName;
+          document.getElementById("repDept").value = payload.department;
+          document.getElementById("repPhone").value = payload.phone;
+          document.getElementById("memberNotice").style.display = "none";
+          document.getElementById("btnSubmitRepair").disabled = false;
+          showAlert("ok", "บันทึกข้อมูลสมาชิกเรียบร้อยแล้ว สามารถใช้งานเมนูแจ้งซ่อมได้ทันที");
+          switchTab("repair");
+        } else {
+          showAlert("err", res.message || "บันทึกข้อมูลสมาชิกไม่สำเร็จ");
+        }
+      } catch (err) {
+        showAlert("err", "เกิดข้อผิดพลาด: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "บันทึกข้อมูลสมาชิก";
+      }
+    }
+
+    // =====================================================
+    // ย่อรูปภาพก่อนอัปโหลด (1 ภาพ)
+    // =====================================================
+    function handleImageChange(e) {
+      const file = e.target.files[0];
+      const preview = document.getElementById("imgPreview");
+      compressedImageBase64 = "";
+
+      if (!file) {
+        preview.style.display = "none";
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 1024;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          compressedImageBase64 = canvas.toDataURL("image/jpeg", 0.78);
+          preview.src = compressedImageBase64;
+          preview.style.display = "block";
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // =====================================================
+    // บันทึกแจ้งซ่อม + สร้าง QR Code
+    // =====================================================
+    async function submitRepair(e) {
+      e.preventDefault();
+      if (!memberData && currentProfile.userId !== "DEV_USER_001") {
+        showAlert("err", "กรุณาสมัครสมาชิกก่อนแจ้งซ่อม");
+        return;
+      }
+
+      const problems = [...document.querySelectorAll(".prob-cb:checked")].map((el) => el.value);
+      if (problems.length === 0) {
+        showAlert("err", "กรุณาเลือกประเภทของการแจ้งปัญหาอย่างน้อย 1 ข้อ");
+        return;
+      }
+
+      const btn = document.getElementById("btnSubmitRepair");
+      btn.disabled = true;
+      btn.textContent = "กำลังส่งข้อมูลแจ้งซ่อม...";
+
+      const payload = {
+        action: "createTicket",
+        lineUserId: currentProfile.userId,
+        fullName: document.getElementById("repName").value.trim(),
+        department: document.getElementById("repDept").value.trim(),
+        phone: document.getElementById("repPhone").value.trim(),
+        problemTypes: problems.join(", "),
+        otherDetail: document.getElementById("otherDetail").value.trim(),
+        description: document.getElementById("repDesc").value.trim(),
+        imageBase64: compressedImageBase64
+      };
+
+      try {
+        const res = await callApi(payload);
+        if (res.ok && res.ticketId) {
+          renderTicketCard(res.ticketId, res.createdAt || new Date().toLocaleString("th-TH"), payload, res.imageUrl || "");
+          showAlert("ok", "บันทึกแจ้งซ่อมสำเร็จ รหัสอ้างอิง: " + res.ticketId);
+        } else {
+          showAlert("err", res.message || "ไม่สามารถบันทึกแจ้งซ่อมได้");
+        }
+      } catch (err) {
+        showAlert("err", "เกิดข้อผิดพลาดในการส่งข้อมูล: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "บันทึกแจ้งซ่อม";
+      }
+    }
+
+    function renderTicketCard(ticketId, createdAt, payload, imageUrl) {
+      document.getElementById("ticketCodeText").textContent = "รหัส: " + ticketId;
+      document.getElementById("ticketTimeText").textContent = "วันที่แจ้ง: " + createdAt;
+      document.getElementById("tName").textContent = payload.fullName;
+      document.getElementById("tDept").textContent = payload.department;
+      document.getElementById("tPhone").textContent = payload.phone;
+      document.getElementById("tProblems").textContent = payload.problemTypes;
+      document.getElementById("tDesc").textContent = payload.description;
+
+      const tOtherRow = document.getElementById("tOtherRow");
+      if (payload.otherDetail) {
+        document.getElementById("tOther").textContent = payload.otherDetail;
+        tOtherRow.style.display = "block";
+      } else {
+        tOtherRow.style.display = "none";
+      }
+
+      const tImg = document.getElementById("tImage");
+      const imgSrc = imageUrl || compressedImageBase64;
+      if (imgSrc) {
+        tImg.src = imgSrc;
+        tImg.style.display = "block";
+      } else {
+        tImg.style.display = "none";
+      }
+
+      const qrBox = document.getElementById("qrcodeBox");
+      qrBox.innerHTML = "";
+      new QRCode(qrBox, {
+        text: ticketId,
+        width: 96,
+        height: 96
+      });
+
+      const section = document.getElementById("ticketSection");
+      section.style.display = "block";
+      section.scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function downloadTicketPNG() {
+      const target = document.getElementById("ticketCaptureArea");
+      const canvas = await html2canvas(target, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
+      const link = document.createElement("a");
+      const code = document.getElementById("ticketCodeText").textContent.replace(/[^a-zA-Z0-9-_]/g, "");
+      link.download = `ใบแจ้งซ่อม_${code || "ticket"}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    }
+
+    function resetRepairForm() {
+      document.querySelectorAll(".prob-cb").forEach((el) => (el.checked = false));
+      document.getElementById("otherDetail").value = "";
+      document.getElementById("otherDetailGroup").style.display = "none";
+      document.getElementById("repDesc").value = "";
+      document.getElementById("repImage").value = "";
+      document.getElementById("imgPreview").style.display = "none";
+      compressedImageBase64 = "";
+      document.getElementById("ticketSection").style.display = "none";
+    }
+  </script>
+</body>
+</html>
