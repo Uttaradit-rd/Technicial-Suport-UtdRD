@@ -248,7 +248,6 @@
         <img id="lineAvatar" src="https://via.placeholder.com/64?text=LINE" alt="Avatar" />
         <div class="profile-meta">
           <div id="lineName">กำลังตรวจสอบบัญชี LINE...</div>
-          <div id="lineUserId" class="profile-id">LINE ID: -</div>
         </div>
       </div>
 
@@ -475,30 +474,28 @@
           liff.login();
           return;
         }
-        const profile = await liff.getProfile();
-        currentProfile = profile;
-        updateProfileUI();
-        await fetchMemberData(profile.userId);
+const profile = await liff.getProfile();
+    currentProfile = profile;
+    currentUserId = profile.userId; // ยังเก็บไว้ส่งให้ GAS แต่ไม่แสดงบนหน้าเว็บ
+    updateProfileUI();
       } catch (err) {
         showAlert("err", "ไม่สามารถเชื่อมต่อ LINE LIFF ได้: " + err.message);
       }
     }
 
     function updateProfileUI() {
-      document.getElementById("lineName").textContent = currentProfile.displayName || "ผู้ใช้งาน LINE";
-      document.getElementById("lineUserId").textContent = "LINE ID: " + (currentProfile.userId || "-");
-      if (currentProfile.pictureUrl) {
-        document.getElementById("lineAvatar").src = currentProfile.pictureUrl;
-      }
-    }
+      if (!currentProfile) return;
 
-    async function callApi(payload) {
-      const res = await fetch(GAS_WEB_APP_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payload)
-      });
-      return await res.json();
+      const nameEl = document.getElementById("profileName") || document.getElementById("lineName");
+      const avatarEl = document.getElementById("profileAvatar") || document.getElementById("lineAvatar");
+
+      if (nameEl) {
+        nameEl.textContent = currentProfile.displayName || "ผู้ใช้งาน LINE";
+      }
+      if (avatarEl && currentProfile.pictureUrl) {
+        avatarEl.src = currentProfile.pictureUrl;
+        avatarEl.style.display = "block";
+      }
     }
 
     async function fetchMemberData(userId) {
