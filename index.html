@@ -925,53 +925,141 @@
 
 async function downloadTicketPNG() {
   const target = document.getElementById("ticketCaptureArea");
+  if (!target) {
+    showAlert("err", "ไม่พบพื้นที่ใบแจ้งซ่อมสำหรับสร้างรูปภาพ");
+    return;
+  }
+
   const tImg = document.getElementById("tImage");
-  const prevSrc = tImg ? tImg.src : "";
+  const prevSrc = tImg ? (tImg.getAttribute("src") || tImg.src || "") : "";
   const prevDisplay = tImg ? tImg.style.display : "";
+  const targetPrevDisplay = target.style.display;
+  let blobUrl = "";
 
   try {
+    if (targetPrevDisplay === "none") {
+      target.style.display = "block";
+    }
+
     // กัน html2canvas ค้าง/พังจากรูป Drive ที่ไม่ส่ง CORS header
-    if (tImg && prevSrc && prevSrc.indexOf("http") === 0 && prevSrc.indexOf("data:") !== 0) {
+    if (tImg && prevSrc && /^https?:\/\//i.test(prevSrc)) {
       tImg.style.display = "none";
+    }
+
+    if (typeof html2canvas !== "function") {
+      throw new Error("ไม่พบไลบรารี html2canvas");
     }
 
     const canvas = await html2canvas(target, {
       scale: 2,
       useCORS: true,
       allowTaint: false,
-      backgroundColor: "#ffffff"
+      backgroundColor: "#ffffff",
+      logging: false
     });
 
-    const code = document.getElementById("ticketCodeText").textContent.replace(/[^a-zA-Z0-9-_ก-ฮะ-์]/g, "");
-    const fileName = `ใบแจ้งซ่อม_${code || "ticket"}.png`;
-    const dataUrl = canvas.toDataURL("image/png");
+    const codeEl = document.getElementById("ticketCodeText");
+    const rawCode = codeEl ? String(codeEl.textContent || "").trim() : "";
+    const safeCode = rawCode.replace(/[^a-zA-Z0-9-_ก-ฮะ-์]/g, "") || "ticket";
+    const fileName = `ใบแจ้งซ่อม_${safeCode}.png`;
 
-    // ลองดาวน์โหลดปกติก่อน
-    const link = document.createElement("a");
-    link.download = fileName;
-    link.href = dataUrl;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((b) => {
+        if (b) resolve(b);
+        else reject(new Error("ไม่สามารถแปลงภาพเป็นไฟล์ PNG ได้"));
+      }, "image/png");
+    });
 
-    // กรณีอยู่ใน LINE WebView แล้วไม่ยอมโหลดไฟล์ ให้เปิดรูปในแท็บใหม่เพื่อให้กดบันทึกได้
-    if (window.liff && liff.isInClient && liff.isInClient()) {
-      showAlert("ok", "สร้างรูปใบแจ้งซ่อมแล้ว หากเครื่องไม่บันทึกอัตโนมัติ ให้กดค้างที่รูปเพื่อบันทึก");
-      const win = window.open("", "_blank");
-      if (win) {
-        win.document.write(`<title>${fileName}</title><img src="${dataUrl}" style="max-width:100%;height:auto;display:block;margin:0 auto;" />`);
+    blobUrl = URL.createObjectURL(blob);
+
+    // แสดงรูปพรีวิวฝังในหน้าเสมอ เพื่อให้กดค้างบันทึกได้ใน LINE WebView / LIFF
+    let previewBox = document.getElementById("ticketPreviewContainer");
+    let previewImg = document.getElementById("ticketPreviewImg");
+    if (!previewBox) {
+      previewBox = document.createElement("div");
+      previewBox.id = "ticketPreviewContainer";
+      previewBox.style.cssText =
+        "margin-top:12px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;";
+      previewBox.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+          <span style="font-size:13px;font-weight:600;color:#0f172a;">
+            พรีวิวใบแจ้งซ่อม (กดค้างที่รูปเพื่อบันทึกลงเครื่อง)
+          </span>
+          <button type="button" id="closeTicketPreviewBtn"
+            style="border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:2px 8px;font-size:12px;cursor:pointer;">
+            ปิด
+          </button>
+        </div>
+        <img id="ticketPreviewImg" alt="${fileName}"
+          style="width:100%;height:auto;display:block;border-radius:6px;background:#fff;" />
+      `;
+      target.insertAdjacentElement("afterend", previewBox);
+      const closeBtn = document.getElementById("closeTicketPreviewBtn");
+      if (closeBtn) {
+        closeBtn.addEventListener("click", () => {
+          previewBox.style.display = "none";
+        });
       }
+      previewImg = document.getElementById("ticketPreviewImg");
+    }
+
+    if (previewImg) {
+      const oldUrl = previewImg.dataset.blobUrl;
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      previewImg.src = blobUrl;
+      previewImg.dataset.blobUrl = blobUrl;
+    }
+    previewBox.style.display = "block";
+    previewBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+    const isLineInClient = !!(
+      window.liff &&
+      typeof window.liff.isInClient === "function" &&
+      window.liff.isInClient()
+    );
+
+    const file = new File([blob], fileName, { type: "image/png" });
+    const canShareFile =
+      !isLineInClient &&
+      navigator.share &&
+      navigator.canShare &&
+      navigator.canShare({ files: [file] });
+
+    if (!isLineInClient) {
+      const link = document.createElement("a");
+      link.download = fileName;
+      link.href = blobUrl;
+      link.rel = "noopener";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      if (canShareFile && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+        try {
+          await navigator.share({ files: [file], title: fileName });
+        } catch (_) {
+          // ผู้ใช้กดยกเลิก Share Sheet ไม่ถือเป็น error
+        }
+      }
+      showAlert("ok", `สร้างและดาวน์โหลด ${fileName} เรียบร้อยแล้ว`);
+    } else {
+      showAlert(
+        "ok",
+        "สร้างรูปใบแจ้งซ่อมแล้ว เลื่อนลงด้านล่างแล้วกดค้างที่รูปเพื่อบันทึกลงเครื่อง"
+      );
     }
   } catch (err) {
-    showAlert("err", "ดาวน์โหลด PNG ไม่สำเร็จ: " + (err.message || err));
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    showAlert("err", "ดาวน์โหลด PNG ไม่สำเร็จ: " + (err && err.message ? err.message : err));
   } finally {
+    target.style.display = targetPrevDisplay;
     if (tImg) {
-      tImg.src = prevSrc;
+      if (prevSrc) tImg.src = prevSrc;
       tImg.style.display = prevDisplay;
     }
   }
 }
-
+    
     function resetRepairForm() {
       document.querySelectorAll(".prob-cb").forEach((el) => (el.checked = false));
       document.getElementById("otherDetail").value = "";
