@@ -934,14 +934,14 @@ async function downloadTicketPNG() {
   const prevSrc = tImg ? (tImg.getAttribute("src") || tImg.src || "") : "";
   const prevDisplay = tImg ? tImg.style.display : "";
   const targetPrevDisplay = target.style.display;
-  let blobUrl = "";
+  let normalBlobUrl = "";
 
   try {
     if (targetPrevDisplay === "none") {
       target.style.display = "block";
     }
 
-    // กัน html2canvas ค้าง/พังจากรูป Drive ที่ไม่ส่ง CORS header
+    // กัน html2canvas ค้างหรือพังจากรูป Drive ที่ไม่ส่ง CORS header
     if (tImg && prevSrc && /^https?:\/\//i.test(prevSrc)) {
       tImg.style.display = "none";
     }
@@ -950,8 +950,9 @@ async function downloadTicketPNG() {
       throw new Error("ไม่พบไลบรารี html2canvas");
     }
 
+    // ปรับ scale เป็น 1.5 เพื่อลดขนาดไฟล์และกัน WebView ค้างตอนบันทึก
     const canvas = await html2canvas(target, {
-      scale: 2,
+      scale: 1.5,
       useCORS: true,
       allowTaint: false,
       backgroundColor: "#ffffff",
@@ -962,53 +963,82 @@ async function downloadTicketPNG() {
     const rawCode = codeEl ? String(codeEl.textContent || "").trim() : "";
     const safeCode = rawCode.replace(/[^a-zA-Z0-9-_ก-ฮะ-์]/g, "") || "ticket";
     const fileName = `ใบแจ้งซ่อม_${safeCode}.png`;
+    const dataUrl = canvas.toDataURL("image/png");
 
-    const blob = await new Promise((resolve, reject) => {
-      canvas.toBlob((b) => {
-        if (b) resolve(b);
-        else reject(new Error("ไม่สามารถแปลงภาพเป็นไฟล์ PNG ได้"));
-      }, "image/png");
-    });
-
-    blobUrl = URL.createObjectURL(blob);
-
-    // แสดงรูปพรีวิวฝังในหน้าเสมอ เพื่อให้กดค้างบันทึกได้ใน LINE WebView / LIFF
+    // สร้างหรืออัปเดตกล่องพรีวิวฝังในหน้า (ใช้ dataUrl เพื่อรองรับการกดค้างบันทึกใน LIFF)
     let previewBox = document.getElementById("ticketPreviewContainer");
     let previewImg = document.getElementById("ticketPreviewImg");
+    let shareBtn = document.getElementById("shareTicketImgBtn");
+
     if (!previewBox) {
       previewBox = document.createElement("div");
       previewBox.id = "ticketPreviewContainer";
       previewBox.style.cssText =
-        "margin-top:12px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;";
+        "margin-top:12px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;user-select:auto;-webkit-user-select:auto;";
       previewBox.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
           <span style="font-size:13px;font-weight:600;color:#0f172a;">
             พรีวิวใบแจ้งซ่อม (กดค้างที่รูปเพื่อบันทึกลงเครื่อง)
           </span>
-          <button type="button" id="closeTicketPreviewBtn"
-            style="border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:2px 8px;font-size:12px;cursor:pointer;">
-            ปิด
-          </button>
+          <div style="display:flex;gap:6px;">
+            <button type="button" id="shareTicketImgBtn"
+              style="border:1px solid #0284c7;background:#0284c7;color:#fff;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;">
+              แชร์/บันทึก
+            </button>
+            <button type="button" id="closeTicketPreviewBtn"
+              style="border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;">
+              ปิด
+            </button>
+          </div>
         </div>
-        <img id="ticketPreviewImg" alt="${fileName}"
-          style="width:100%;height:auto;display:block;border-radius:6px;background:#fff;" />
+        <img id="ticketPreviewImg" alt="พรีวิวใบแจ้งซ่อม"
+          style="width:100%;height:auto;display:block;border-radius:6px;background:#fff;pointer-events:auto;-webkit-touch-callout:default;" />
       `;
       target.insertAdjacentElement("afterend", previewBox);
+
+      previewImg = document.getElementById("ticketPreviewImg");
+      shareBtn = document.getElementById("shareTicketImgBtn");
       const closeBtn = document.getElementById("closeTicketPreviewBtn");
+
       if (closeBtn) {
         closeBtn.addEventListener("click", () => {
           previewBox.style.display = "none";
         });
       }
-      previewImg = document.getElementById("ticketPreviewImg");
+
+      if (shareBtn && previewImg) {
+        shareBtn.addEventListener("click", async () => {
+          try {
+            const currentSrc = previewImg.src;
+            const currentName = shareBtn.dataset.fileName || "ใบแจ้งซ่อม_ticket.png";
+            const res = await fetch(currentSrc);
+            const blob = await res.blob();
+            const file = new File([blob], currentName, { type: "image/png" });
+
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: currentName });
+            } else {
+              showAlert(
+                "err",
+                "เครื่องนี้ไม่รองรับการแชร์ไฟล์โดยตรง กรุณากดค้างที่รูปหรือเปิดใน Chrome/Safari"
+              );
+            }
+          } catch (shareErr) {
+            if (shareErr && shareErr.name === "AbortError") return;
+            showAlert("err", "ไม่สามารถเปิดเมนูแชร์รูปได้ กรุณากดค้างที่รูปเพื่อบันทึก");
+          }
+        });
+      }
     }
 
     if (previewImg) {
-      const oldUrl = previewImg.dataset.blobUrl;
-      if (oldUrl) URL.revokeObjectURL(oldUrl);
-      previewImg.src = blobUrl;
-      previewImg.dataset.blobUrl = blobUrl;
+      previewImg.alt = fileName;
+      previewImg.src = dataUrl;
     }
+    if (shareBtn) {
+      shareBtn.dataset.fileName = fileName;
+    }
+
     previewBox.style.display = "block";
     previewBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
@@ -1018,48 +1048,43 @@ async function downloadTicketPNG() {
       window.liff.isInClient()
     );
 
-    const file = new File([blob], fileName, { type: "image/png" });
-    const canShareFile =
-      !isLineInClient &&
-      navigator.share &&
-      navigator.canShare &&
-      navigator.canShare({ files: [file] });
-
     if (!isLineInClient) {
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob((b) => {
+          if (b) resolve(b);
+          else reject(new Error("ไม่สามารถแปลงภาพเป็นไฟล์ PNG ได้"));
+        }, "image/png");
+      });
+
+      normalBlobUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.download = fileName;
-      link.href = blobUrl;
+      link.href = normalBlobUrl;
       link.rel = "noopener";
       document.body.appendChild(link);
       link.click();
       link.remove();
 
-      if (canShareFile && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
-        try {
-          await navigator.share({ files: [file], title: fileName });
-        } catch (_) {
-          // ผู้ใช้กดยกเลิก Share Sheet ไม่ถือเป็น error
-        }
-      }
       showAlert("ok", `สร้างและดาวน์โหลด ${fileName} เรียบร้อยแล้ว`);
     } else {
       showAlert(
         "ok",
-        "สร้างรูปใบแจ้งซ่อมแล้ว เลื่อนลงด้านล่างแล้วกดค้างที่รูปเพื่อบันทึกลงเครื่อง"
+        "สร้างรูปใบแจ้งซ่อมแล้ว เลื่อนลงด้านล่างแล้วกดค้างที่รูปหรือกดปุ่มแชร์/บันทึก"
       );
     }
   } catch (err) {
-    if (blobUrl) URL.revokeObjectURL(blobUrl);
     showAlert("err", "ดาวน์โหลด PNG ไม่สำเร็จ: " + (err && err.message ? err.message : err));
   } finally {
+    if (normalBlobUrl) {
+      setTimeout(() => URL.revokeObjectURL(normalBlobUrl), 1500);
+    }
     target.style.display = targetPrevDisplay;
     if (tImg) {
       if (prevSrc) tImg.src = prevSrc;
       tImg.style.display = prevDisplay;
     }
   }
-}
-    
+}    
     function resetRepairForm() {
       document.querySelectorAll(".prob-cb").forEach((el) => (el.checked = false));
       document.getElementById("otherDetail").value = "";
