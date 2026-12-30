@@ -82,7 +82,7 @@
 
     /* ปุ่มนำทาง 4 ส่วน (แบบไม่ใช่แท็บ) */
     .nav-bar {
-      display: grid;
+      display: none; /* ซ่อนแถบ 4 ปุ่มข้างบน */
       grid-template-columns: repeat(2, 1fr);
       gap: 8px;
       margin-bottom: 14px;
@@ -637,6 +637,10 @@
 
     function applyInitialViewFromUrl() {
       const params = new URLSearchParams(window.location.search);
+      if (params.get("menu") === "show") {
+      document.querySelector(".nav-bar").style.display = "grid";
+       }
+
       const view = (params.get("view") || params.get("mode") || "").toLowerCase();
       const ticketParam = (params.get("ticket") || "").trim();
 
