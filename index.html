@@ -923,15 +923,54 @@
       section.scrollIntoView({ behavior: "smooth" });
     }
 
-    async function downloadTicketPNG() {
-      const target = document.getElementById("ticketCaptureArea");
-      const canvas = await html2canvas(target, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
-      const link = document.createElement("a");
-      const code = document.getElementById("ticketCodeText").textContent.replace(/[^a-zA-Z0-9-_]/g, "");
-      link.download = `ใบแจ้งซ่อม_${code || "ticket"}.png`;
-      link.href = canvas.toDataURL("image/png");
-      link.click();
+async function downloadTicketPNG() {
+  const target = document.getElementById("ticketCaptureArea");
+  const tImg = document.getElementById("tImage");
+  const prevSrc = tImg ? tImg.src : "";
+  const prevDisplay = tImg ? tImg.style.display : "";
+
+  try {
+    // กัน html2canvas ค้าง/พังจากรูป Drive ที่ไม่ส่ง CORS header
+    if (tImg && prevSrc && prevSrc.indexOf("http") === 0 && prevSrc.indexOf("data:") !== 0) {
+      tImg.style.display = "none";
     }
+
+    const canvas = await html2canvas(target, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor: "#ffffff"
+    });
+
+    const code = document.getElementById("ticketCodeText").textContent.replace(/[^a-zA-Z0-9-_ก-ฮะ-์]/g, "");
+    const fileName = `ใบแจ้งซ่อม_${code || "ticket"}.png`;
+    const dataUrl = canvas.toDataURL("image/png");
+
+    // ลองดาวน์โหลดปกติก่อน
+    const link = document.createElement("a");
+    link.download = fileName;
+    link.href = dataUrl;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    // กรณีอยู่ใน LINE WebView แล้วไม่ยอมโหลดไฟล์ ให้เปิดรูปในแท็บใหม่เพื่อให้กดบันทึกได้
+    if (window.liff && liff.isInClient && liff.isInClient()) {
+      showAlert("ok", "สร้างรูปใบแจ้งซ่อมแล้ว หากเครื่องไม่บันทึกอัตโนมัติ ให้กดค้างที่รูปเพื่อบันทึก");
+      const win = window.open("", "_blank");
+      if (win) {
+        win.document.write(`<title>${fileName}</title><img src="${dataUrl}" style="max-width:100%;height:auto;display:block;margin:0 auto;" />`);
+      }
+    }
+  } catch (err) {
+    showAlert("err", "ดาวน์โหลด PNG ไม่สำเร็จ: " + (err.message || err));
+  } finally {
+    if (tImg) {
+      tImg.src = prevSrc;
+      tImg.style.display = prevDisplay;
+    }
+  }
+}
 
     function resetRepairForm() {
       document.querySelectorAll(".prob-cb").forEach((el) => (el.checked = false));
